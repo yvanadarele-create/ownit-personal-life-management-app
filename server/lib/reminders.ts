@@ -1,4 +1,4 @@
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { pool } from "../db/pool.js";
 import { config } from "../config.js";
 import { localTimeIn, todayIn, addDays, weekStart } from "./dates.js";
