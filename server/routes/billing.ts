@@ -1,6 +1,6 @@
 import { Router, raw } from "express";
 import { z } from "zod";
-import { requireUser } from "../lib/auth.js";
+import { requireUser, siteUrl } from "../lib/auth.js";
 import { parse } from "../lib/validate.js";
 import { getEntitlement } from "../lib/entitlements.js";
 import { pricing, PLAN_CODES } from "../pricing.js";
@@ -40,11 +40,11 @@ billingRouter.get("/status", requireUser, async (req, res) => {
 billingRouter.post("/checkout", requireUser, async (req, res) => {
   const b = parse(z.object({ provider: z.enum(["stripe", "paystack"]), plan: z.enum(PLAN_CODES as [string, ...string[]]) }), req.body);
   track(req.user!.id, "checkout_started");
-  res.json(await createCheckout(req.user!, b.provider, b.plan as any));
+  res.json(await createCheckout(req.user!, b.provider, b.plan as any, siteUrl(req)));
 });
 
 billingRouter.post("/portal", requireUser, async (req, res) => {
-  res.json((await createPortal(req.user!.id)) ?? { url: null });
+  res.json((await createPortal(req.user!.id, siteUrl(req))) ?? { url: null });
 });
 
 billingRouter.post("/cancel", requireUser, async (req, res) => {

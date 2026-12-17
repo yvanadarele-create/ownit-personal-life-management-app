@@ -435,7 +435,7 @@ async function syncPaystack(userId: string, code: string) {
 
 // ------------------------------------------------------------ user-facing operations
 
-export async function createCheckout(user: { id: string; email: string }, provider: Provider, planCode: PlanCode) {
+export async function createCheckout(user: { id: string; email: string }, provider: Provider, planCode: PlanCode, baseUrl: string = config.appUrl) {
   if (!availableProviders().includes(provider))
     throw new HttpError(503, "Payments are not available yet. Your free plan keeps working — we'll let you know when Premium opens.", "payments_unavailable");
   const current = (await pool.query(`SELECT status, current_period_end FROM subscriptions WHERE user_id=$1`, [user.id])).rows[0];
@@ -449,8 +449,8 @@ export async function createCheckout(user: { id: string; email: string }, provid
       client_reference_id: user.id,
       customer_email: user.email,
       "subscription_data[metadata][user_id]": user.id,
-      success_url: `${config.appUrl}/settings/billing?checkout=success`,
-      cancel_url: `${config.appUrl}/settings/billing?checkout=cancelled`,
+      success_url: `${baseUrl}/settings/billing?checkout=success`,
+      cancel_url: `${baseUrl}/settings/billing?checkout=cancelled`,
       allow_promotion_codes: "true",
     };
     if (pricing.trialDays > 0 && !(await userHadTrial(user.id))) {
@@ -469,16 +469,16 @@ export async function createCheckout(user: { id: string; email: string }, provid
     [user.id, reference, planCode, plan.providerPlanId, plan.interval, plan.amountMinor, plan.currency]);
   const d = await paystack("POST", "/transaction/initialize", {
     email: user.email, amount: plan.amountMinor, currency: plan.currency, plan: plan.providerPlanId, reference,
-    callback_url: `${config.appUrl}/payment/success`, metadata: { user_id: user.id, plan_code: planCode },
+    callback_url: `${baseUrl}/payment/success`, metadata: { user_id: user.id, plan_code: planCode },
   });
   return { url: d.authorization_url as string, reference };
 }
 
 /** Stripe: hosted customer portal (cancel, change card, invoices). */
-export async function createPortal(userId: string) {
+export async function createPortal(userId: string, baseUrl: string = config.appUrl) {
   const s = (await pool.query(`SELECT provider, provider_customer_id FROM subscriptions WHERE user_id=$1`, [userId])).rows[0];
   if (!s?.provider_customer_id || s.provider !== "stripe" || !availableProviders().includes("stripe")) return null;
-  const p = await stripe("POST", "/billing_portal/sessions", { customer: s.provider_customer_id, return_url: `${config.appUrl}/settings/billing` });
+  const p = await stripe("POST", "/billing_portal/sessions", { customer: s.provider_customer_id, return_url: `${baseUrl}/settings/billing` });
   return { url: p.url as string };
 }
 

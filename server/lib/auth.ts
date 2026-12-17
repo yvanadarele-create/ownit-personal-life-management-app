@@ -74,12 +74,29 @@ export function requireAdmin(req: Request, _res: Response, next: NextFunction) {
  * CSRF defence for cookie auth: state-changing requests must come from our own origin
  * (Origin/Referer check) and carry the custom X-Requested-With header that cross-site forms cannot set.
  */
+/**
+ * The site's own origin as the browser sees it. A deployment can answer on several
+ * hostnames (e.g. Vercel aliases); a request whose Origin equals the host it was sent to
+ * is same-origin, which a cross-site page cannot fake.
+ */
+export function requestOrigin(req: Request): string {
+  const host = req.get("host");
+  if (!host || !/^[A-Za-z0-9.-]+(:\d+)?$/.test(host)) return config.appUrl;
+  return `${config.isProd ? "https" : req.protocol}://${host}`;
+}
+
+/** Base URL for links back to OWNIT (payment returns): the origin the user is on, else APP_URL. */
+export function siteUrl(req: Request): string {
+  const origin = req.get("origin");
+  return origin && origin === requestOrigin(req) ? origin : config.appUrl;
+}
+
 export function csrfGuard(req: Request, _res: Response, next: NextFunction) {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
   if (req.path.startsWith("/billing/webhooks/")) return next(); // signature-verified instead
   if (req.get("x-requested-with") !== "ownit") return next(forbidden("Missing CSRF header"));
   const origin = req.get("origin");
-  if (origin && origin !== config.appUrl && !(!config.isProd && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)))
+  if (origin && origin !== config.appUrl && origin !== requestOrigin(req) && !(!config.isProd && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)))
     return next(forbidden("Cross-origin request blocked"));
   next();
 }

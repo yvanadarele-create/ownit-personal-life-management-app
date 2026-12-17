@@ -47,6 +47,21 @@ describe("authentication", () => {
     const cross = await alice.agent.post("/api/habits").set("X-Requested-With", "ownit").set("Origin", "https://evil.example")
       .send({ name: "x", schedule: { scheduleType: "daily" } });
     expect(cross.status).toBe(403);
+    // A foreign page can't pass by claiming our hostname in the Host header either.
+    const spoof = await alice.agent.post("/api/habits").set("X-Requested-With", "ownit").set("Host", "ownit.example")
+      .set("Origin", "https://evil.example").send({ name: "x", schedule: { scheduleType: "daily" } });
+    expect(spoof.status).toBe(403);
+  });
+
+  it("accepts sign-up and sign-in from any address the site is served on", async () => {
+    const reg = await request(app).post("/api/auth/register").set("X-Requested-With", "ownit")
+      .set("Host", "ownit-alias.example.app").set("Origin", "http://ownit-alias.example.app")
+      .send({ email: "alias-user@example.com", password: "correct horse battery", displayName: "Alias" });
+    expect(reg.status).toBe(201);
+    const login = await request(app).post("/api/auth/login").set("X-Requested-With", "ownit")
+      .set("Host", "ownit-alias.example.app").set("Origin", "http://ownit-alias.example.app")
+      .send({ email: "alias-user@example.com", password: "correct horse battery" });
+    expect(login.status).toBe(200);
   });
 
   it("logout invalidates the session server-side", async () => {

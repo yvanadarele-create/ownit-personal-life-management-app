@@ -34,7 +34,7 @@ beforeAll(async () => {
     if (path === "/transaction/initialize") {
       const b = JSON.parse(init.body);
       txs.set(b.reference, { id: Math.floor(Math.random() * 1e9), reference: b.reference, status: "abandoned", amount: b.amount, currency: b.currency,
-        plan: b.plan, plan_object: plans[b.plan], customer: { id: 555, email: b.email, customer_code: "CUS_test" }, metadata: b.metadata, paid_at: null });
+        plan: b.plan, plan_object: plans[b.plan], customer: { id: 555, email: b.email, customer_code: "CUS_test" }, metadata: b.metadata, paid_at: null, callback_url: b.callback_url });
       return ok({ authorization_url: `https://checkout.paystack.com/${b.reference}`, reference: b.reference });
     }
     if (path.startsWith("/transaction/verify/")) {
@@ -74,6 +74,15 @@ describe("checkout", () => {
     const row = (await pool.query(`SELECT * FROM payments WHERE reference=$1`, [ref])).rows[0];
     expect(row).toMatchObject({ status: "initialized", plan_code: "premium_annual", expected_amount_minor: 3999, expected_currency: "EUR", user_id: await userId("chk@example.com") });
     expect((await c.get("/api/me")).body.entitlement.plan).toBe("free");
+  });
+
+  it("returns the customer to the same site address they paid from", async () => {
+    const c = await signup("alias@example.com");
+    const r = await c.agent.post("/api/billing/checkout").set("X-Requested-With", "ownit")
+      .set("Host", "ownit-alias.example.app").set("Origin", "http://ownit-alias.example.app")
+      .send({ provider: "paystack", plan: "premium_monthly" });
+    expect(r.status).toBe(200);
+    expect(txs.get(r.body.reference).callback_url).toBe("http://ownit-alias.example.app/payment/success");
   });
 });
 
