@@ -23,11 +23,13 @@ function encryptionKey(): Buffer {
   return crypto.createHash("sha256").update("ownit-dev-only-key").digest();
 }
 
-export const config = {
+const cfg = {
   isProd,
   isTest,
   port: Number(env.PORT ?? 3000),
-  appUrl: required("APP_URL", "http://localhost:5173").replace(/\/$/, ""),
+  // On Vercel, fall back to the project's production URL when APP_URL is not set.
+  appUrl: (env.APP_URL || (env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : "") ||
+    required("APP_URL", "http://localhost:5173")).replace(/\/$/, ""),
   databaseUrl: required(
     "DATABASE_URL",
     isTest ? "postgres://ownit:ownit@localhost:5432/ownit_test" : "postgres://ownit:ownit@localhost:5432/ownit_dev",
@@ -40,7 +42,7 @@ export const config = {
   vapid: {
     publicKey: env.VAPID_PUBLIC_KEY ?? "",
     privateKey: env.VAPID_PRIVATE_KEY ?? "",
-    subject: env.VAPID_SUBJECT ?? "",
+    subject: env.VAPID_SUBJECT ?? "", // "mailto:..." or an https URL; falls back to APP_URL below
   },
   stripe: {
     secretKey: env.STRIPE_SECRET_KEY ?? "",
@@ -56,3 +58,6 @@ export const config = {
   dbPoolMax: Number(env.DB_POOL_MAX ?? (env.VERCEL ? 3 : 10)),
   runScheduler: env.RUN_SCHEDULER !== "false" && !isTest,
 };
+
+if (!cfg.vapid.subject && cfg.vapid.publicKey) cfg.vapid.subject = cfg.appUrl;
+export const config = cfg;
