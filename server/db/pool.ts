@@ -6,7 +6,7 @@ pg.types.setTypeParser(1082, (v) => v);
 
 export const pool = new pg.Pool({
   connectionString: config.databaseUrl,
-  max: 10,
+  max: config.dbPoolMax,
   ssl: config.databaseSsl ? { rejectUnauthorized: false } : undefined,
 });
 

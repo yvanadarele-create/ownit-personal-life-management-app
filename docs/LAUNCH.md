@@ -40,6 +40,14 @@
 | Localisation (French, etc.) | English only | Translation pass |
 | Social features (partners, community challenges, programs) | Deliberately out of MVP scope | — |
 
+## Hosting on Vercel (free Hobby plan)
+
+- `vercel.json` builds the web app to `dist/web` (served from Vercel's CDN) and sends `/api/*` to one function (`api/index.js` → `server/serverless.ts`). Migrations run on the function's first request after a cold start (forward-only, never destructive).
+- Database: Neon Postgres from the Vercel Marketplace (free plan). It sets `DATABASE_URL` on the project.
+- Required environment variables: `APP_URL`, `DATA_ENCRYPTION_KEY`, `CRON_SECRET`, plus `VAPID_*` for push and `ADMIN_EMAILS`.
+- No in-process timer runs on serverless. Vercel Cron calls `/api/cron/daily` once a day (the Hobby limit). For reminders on time, `.github/workflows/reminders.yml` calls `/api/cron/reminders` every 15 minutes once the repository secrets `OWNIT_URL` and `CRON_SECRET` are set. GitHub may run scheduled workflows late at busy times; reminders have a 2-hour catch-up window.
+- **The Hobby plan is for non-commercial use only.** Move to Vercel Pro (or another host) before charging customers.
+
 ## Payments
 
 **Status: not live. No payment provider has been verified for your business.** Eligibility depends on *where your business is registered*, which I don't know.

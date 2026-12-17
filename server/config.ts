@@ -51,5 +51,8 @@ export const config = {
     secretKey: env.PAYSTACK_SECRET_KEY ?? "",
     plans: { premium_monthly: env.PAYSTACK_PLAN_MONTHLY ?? "", premium_annual: env.PAYSTACK_PLAN_ANNUAL ?? "" } as Record<string, string>,
   },
+  // Shared secret for /api/cron/* (Vercel Cron sends it as "Authorization: Bearer <CRON_SECRET>").
+  cronSecret: env.CRON_SECRET ?? "",
+  dbPoolMax: Number(env.DB_POOL_MAX ?? (env.VERCEL ? 3 : 10)),
   runScheduler: env.RUN_SCHEDULER !== "false" && !isTest,
 };

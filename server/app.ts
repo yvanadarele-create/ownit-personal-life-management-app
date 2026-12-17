@@ -17,6 +17,7 @@ import { personalRouter } from "./routes/personal.js";
 import { billingRouter } from "./routes/billing.js";
 import { notificationsRouter } from "./routes/notifications.js";
 import { adminRouter } from "./routes/admin.js";
+import { cronRouter } from "./routes/cron.js";
 
 export function createApp() {
   const app = express();
@@ -52,6 +53,7 @@ export function createApp() {
   api.use("/billing", billingRouter);
   api.use("/notifications", notificationsRouter);
   api.use("/admin", adminRouter);
+  api.use("/cron", cronRouter);
   api.use("/", progressRouter);
   api.use("/", personalRouter);
   api.use((_req, _res, next) => next(new HttpError(404, "Not found", "not_found")));

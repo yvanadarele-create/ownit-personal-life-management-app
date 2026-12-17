@@ -1,0 +1,22 @@
+# Vercel's free (Hobby) plan only allows a once-a-day cron, so this workflow
+# triggers the reminder check every 15 minutes instead.
+# Needs two repository secrets: OWNIT_URL (e.g. https://your-app.vercel.app) and CRON_SECRET
+# (the same value as the CRON_SECRET environment variable on Vercel). Skips if they are missing.
+name: Reminder tick
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Trigger reminders
+        env:
+          OWNIT_URL: ${{ secrets.OWNIT_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$OWNIT_URL" ] || [ -z "$CRON_SECRET" ]; then echo "Secrets not set; skipping."; exit 0; fi
+          curl -fsS --max-time 60 -H "Authorization: Bearer $CRON_SECRET" "$OWNIT_URL/api/cron/reminders"

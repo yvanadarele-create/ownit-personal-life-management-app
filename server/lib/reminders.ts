@@ -76,12 +76,15 @@ export async function runReminderTick(now = new Date()) {
   return { sent };
 }
 
+/** Removes expired sessions and old delivery records. */
+export async function housekeeping() {
+  await pool.query(`DELETE FROM sessions WHERE expires_at < now()`);
+  await pool.query(`DELETE FROM reminder_deliveries WHERE sent_at < now() - interval '14 days'`);
+}
+
 export function startScheduler() {
   const tick = () => runReminderTick().catch((e) => log.error({ err: e.message }, "reminder tick failed"));
   setInterval(tick, 60_000).unref();
   // Housekeeping: expired sessions and old delivery records.
-  setInterval(() => {
-    pool.query(`DELETE FROM sessions WHERE expires_at < now()`).catch(() => {});
-    pool.query(`DELETE FROM reminder_deliveries WHERE sent_at < now() - interval '14 days'`).catch(() => {});
-  }, 3600_000).unref();
+  setInterval(() => housekeeping().catch(() => {}), 3600_000).unref();
 }
