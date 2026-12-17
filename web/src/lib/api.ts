@@ -50,3 +50,8 @@ export function addDays(iso: string, n: number) {
 export function mondayOf(iso: string) {
   const d = new Date(`${iso}T12:00:00Z`); const wd = (d.getUTCDay() + 6) % 7; return addDays(iso, -wd);
 }
+
+/** Where to go after signing in: only same-site paths, never "//host" or absolute URLs. */
+export function returnPath(from: unknown) {
+  return typeof from === "string" && from.startsWith("/") && !from.startsWith("//") && !from.startsWith("/\\") ? from : "/";
+}

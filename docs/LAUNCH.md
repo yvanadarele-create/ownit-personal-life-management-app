@@ -61,7 +61,7 @@ What current public sources indicate (verify on the providers' own pages before 
 Prices are **€4.99/month, €39.99/year, 3-day trial** as display defaults (untested hypotheses). Change via `PRICING_JSON` — but the amount actually charged is the price/plan you create at the provider, so keep them in sync. For African markets consider local-currency plans (e.g. NGN, KES) at purchasing-power-adjusted prices.
 
 To go live with Stripe: create Products/Prices (monthly + annual, recurring) → set `STRIPE_PRICE_MONTHLY/ANNUAL` → add webhook endpoint `https://<domain>/api/billing/webhooks/stripe` with events `checkout.session.completed, customer.subscription.created, customer.subscription.updated, customer.subscription.deleted, invoice.paid, invoice.payment_failed` → set `STRIPE_WEBHOOK_SECRET` and `STRIPE_SECRET_KEY` → enable the Customer Portal (cancellation on) → run one real test-mode purchase end to end.
-To go live with Paystack: create two Plans → set `PAYSTACK_PLAN_MONTHLY/ANNUAL` and `PAYSTACK_SECRET_KEY` → set webhook URL `https://<domain>/api/billing/webhooks/paystack` → test-mode purchase end to end.
+To go live with Paystack: create two Plans → set `PAYSTACK_PLAN_MONTHLY/ANNUAL` and `PAYSTACK_SECRET_KEY` → set webhook URL `https://<domain>/api/billing/webhooks/paystack` → test-mode purchase end to end. The charged amount and currency come from the Paystack plan, not from the € display prices; the checkout button and `/payment/success` show what Paystack actually charges. No callback URL is needed in the Paystack dashboard (it is set per transaction).
 
 ## What the founder must provide or decide
 

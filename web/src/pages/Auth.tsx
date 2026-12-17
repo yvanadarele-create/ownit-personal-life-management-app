@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { api } from "../lib/api";
+import { api, returnPath } from "../lib/api";
 import { useSession } from "../lib/session";
 import { Logo } from "../components/Icons";
 import { ErrorBox } from "../components/Ui";
@@ -23,7 +23,7 @@ export function Login() {
   const [error, setError] = useState<unknown>(null), [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setError(null);
-    try { await api.post("/auth/login", { email, password }); await refresh(); nav(loc.state?.from ?? "/", { replace: true }); }
+    try { await api.post("/auth/login", { email, password }); await refresh(); nav(returnPath(loc.state?.from), { replace: true }); }
     catch (err) { setError(err); } finally { setBusy(false); }
   };
   return (

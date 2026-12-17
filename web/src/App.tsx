@@ -1,6 +1,7 @@
 import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { useEffect, type ReactNode } from "react";
 import { useSession } from "./lib/session";
+import { returnPath } from "./lib/api";
 import { Logo, IToday, IHabits, IProgress, IJournal, IMore, IGoals, IReview, IAdmin } from "./components/Icons";
 import { Landing } from "./pages/Landing";
 import { Login, Register } from "./pages/Auth";
@@ -14,6 +15,7 @@ import { Journal } from "./pages/Journal";
 import { Settings } from "./pages/Settings";
 import { Admin } from "./pages/Admin";
 import { Privacy } from "./pages/Privacy";
+import { PaymentSuccess } from "./pages/PaymentSuccess";
 
 function Loading() { return <div className="main" aria-busy="true"><p className="muted">Loading…</p></div>; }
 
@@ -21,8 +23,9 @@ function RequireAuth({ children }: { children: ReactNode }) {
   const { me, loading } = useSession();
   const loc = useLocation();
   if (loading) return <Loading />;
-  if (!me) return loc.pathname === "/" ? <Landing /> : <Navigate to="/login" replace state={{ from: loc.pathname }} />;
-  if (!me.user.onboarding_completed_at && loc.pathname !== "/welcome") return <Navigate to="/welcome" replace />;
+  if (!me) return loc.pathname === "/" ? <Landing /> : <Navigate to="/login" replace state={{ from: loc.pathname + loc.search + loc.hash }} />;
+  // A payment confirmation must never be skipped by the onboarding redirect.
+  if (!me.user.onboarding_completed_at && loc.pathname !== "/welcome" && loc.pathname !== "/payment/success") return <Navigate to="/welcome" replace />;
   return <>{children}</>;
 }
 
@@ -71,13 +74,20 @@ function More() {
   );
 }
 
+function SignedOutOnly({ children }: { children: ReactNode }) {
+  const { me } = useSession();
+  const loc = useLocation() as { state?: { from?: string } };
+  return me ? <Navigate to={returnPath(loc.state?.from)} replace /> : <>{children}</>;
+}
+
 export function App() {
   const { me } = useSession();
   return (
     <Routes>
       <Route path="/privacy" element={<Privacy />} />
-      <Route path="/login" element={me ? <Navigate to="/" replace /> : <Login />} />
-      <Route path="/register" element={me ? <Navigate to="/" replace /> : <Register />} />
+      <Route path="/login" element={<SignedOutOnly><Login /></SignedOutOnly>} />
+      <Route path="/register" element={<SignedOutOnly><Register /></SignedOutOnly>} />
+      <Route path="/payment/success" element={<RequireAuth><PaymentSuccess /></RequireAuth>} />
       <Route path="/welcome" element={<RequireAuth><Onboarding /></RequireAuth>} />
       <Route element={<RequireAuth><Shell /></RequireAuth>}>
         <Route index element={<Today />} />

@@ -197,3 +197,58 @@ textarea.input { min-height: 96px; resize: vertical; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 .crown-big { width: 52px; height: 52px; color: var(--purple); margin-bottom: 10px; }
 .seg button { white-space: nowrap; }
+
+/* ---------- Payment confirmation (/payment/success): dark royal purple + neon lime ---------- */
+.pay { --pay-bg: #0E0522; --pay-royal: #3A1478; --pay-neon: #B8F33A; --pay-text: #FFFFFF; --pay-soft: #CFC4E6;
+  min-height: 100vh; min-height: 100dvh; position: relative; overflow: hidden; color: var(--pay-text); font-family: var(--body);
+  background: radial-gradient(120% 80% at 50% -10%, #4A1C99 0%, #22094D 45%, var(--pay-bg) 100%); }
+.pay-glow { position: absolute; inset: auto -20% -40% -20%; height: 70%; pointer-events: none;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(184,243,58,.16), transparent 70%); filter: blur(10px); }
+.pay-wrap { position: relative; max-width: 560px; margin: 0 auto; padding: 24px 18px 48px; display: flex; flex-direction: column; align-items: center; }
+.pay-logo { width: min(300px, 70vw); height: auto; mix-blend-mode: screen; margin: 4px 0 8px; }
+.pay-card { width: 100%; background: linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,.04)); border: 1px solid rgba(255,255,255,.14);
+  border-radius: 26px; padding: 28px 22px; box-shadow: 0 30px 80px rgba(8,2,24,.55), inset 0 1px 0 rgba(255,255,255,.12); backdrop-filter: blur(14px);
+  animation: pay-rise .5s ease-out both; }
+.pay-center { text-align: center; display: flex; flex-direction: column; align-items: center; }
+.pay-title { font-family: var(--display); font-weight: 800; letter-spacing: .02em; font-size: clamp(26px, 6vw, 34px); margin: 14px 0 6px; line-height: 1.1; outline: none; }
+.pay-title.sm { font-size: clamp(22px, 5vw, 28px); letter-spacing: 0; }
+.pay-sub { color: var(--pay-soft); margin: 0 0 6px; max-width: 42ch; line-height: 1.5; }
+.pay-sub.small { font-size: 14px; margin-top: 10px; }
+.pay-sub strong, .pay-sub em { color: var(--pay-text); }
+.pay-note { font-size: 13px; color: var(--pay-neon); margin: 6px 0 0; }
+.pay-check { width: 96px; height: 96px; filter: drop-shadow(0 0 18px rgba(184,243,58,.45)); }
+.pay-check .ring { fill: rgba(184,243,58,.08); stroke: var(--pay-neon); stroke-width: 4; stroke-dasharray: 264; stroke-dashoffset: 264; animation: pay-draw .7s ease-out .1s forwards; }
+.pay-check .tick { fill: none; stroke: var(--pay-neon); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 60; stroke-dashoffset: 60; animation: pay-draw .45s ease-out .7s forwards; }
+.pay-details { margin: 22px 0 0; border-top: 1px solid rgba(255,255,255,.12); }
+.pay-details > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 12px 2px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.pay-details dt { color: var(--pay-soft); font-size: 14px; flex: none; }
+.pay-details dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+.pay-ref { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; font-weight: 500; color: var(--pay-text); background: rgba(255,255,255,.08); padding: 2px 7px; border-radius: 6px; overflow-wrap: anywhere; }
+.pay-save { margin-left: 8px; font-size: 12px; font-weight: 800; color: #1A2A02; background: var(--pay-neon); border-radius: 999px; padding: 2px 8px; vertical-align: 2px; }
+.pay-status { display: inline-flex; align-items: center; gap: 7px; color: var(--pay-neon); }
+.pay-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--pay-neon); box-shadow: 0 0 10px var(--pay-neon); }
+.pay-message { margin: 20px 0 0; padding: 14px 16px; border-radius: 16px; background: rgba(184,243,58,.08); border: 1px solid rgba(184,243,58,.25); line-height: 1.5; }
+.pay-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 22px; width: 100%; }
+.pay-btn { flex: 1 1 200px; display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 12px 20px; border-radius: 999px;
+  font-weight: 700; font-size: 15px; text-decoration: none; cursor: pointer; border: 1px solid rgba(255,255,255,.28); background: rgba(255,255,255,.06); color: var(--pay-text);
+  transition: transform .15s ease, box-shadow .2s ease, background .2s ease; font-family: inherit; }
+.pay-btn:hover { background: rgba(255,255,255,.12); }
+.pay-btn:active { transform: scale(.98); }
+.pay-btn:focus-visible { outline: 3px solid var(--pay-neon); outline-offset: 3px; }
+.pay-btn.primary { background: var(--pay-neon); color: #1A2A02; border-color: transparent; box-shadow: 0 8px 28px rgba(184,243,58,.3); }
+.pay-btn.primary:hover { box-shadow: 0 10px 34px rgba(184,243,58,.45); background: #C6FA55; }
+.pay-btn:disabled { opacity: .6; cursor: progress; }
+.pay-spinner { width: 56px; height: 56px; border-radius: 50%; border: 4px solid rgba(255,255,255,.14); border-top-color: var(--pay-neon); animation: pay-spin 1s linear infinite; margin-top: 6px; }
+.pay-badge { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 30px; font-weight: 800; }
+.tone-warn .pay-badge { background: rgba(255,196,77,.14); color: #FFD27A; border: 2px solid rgba(255,196,77,.5); }
+.tone-bad .pay-badge { background: rgba(255,107,107,.12); color: #FF9C9C; border: 2px solid rgba(255,107,107,.5); }
+.tone-info .pay-badge { background: rgba(184,243,58,.10); color: var(--pay-neon); border: 2px solid rgba(184,243,58,.45); }
+@keyframes pay-draw { to { stroke-dashoffset: 0; } }
+@keyframes pay-spin { to { transform: rotate(360deg); } }
+@keyframes pay-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .pay-card { animation: none; }
+  .pay-check .ring, .pay-check .tick { animation: none; stroke-dashoffset: 0; }
+  .pay-spinner { animation-duration: 3s; }
+}
+@media (min-width: 640px) { .pay-wrap { padding-top: 40px; } .pay-card { padding: 34px 32px; } }

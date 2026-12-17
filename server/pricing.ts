@@ -8,6 +8,7 @@
 export type PlanCode = "premium_monthly" | "premium_annual";
 
 export interface PricingConfig {
+  productName: string;                  // name shown on checkout confirmations
   currency: string;
   trialDays: number;                    // 0 disables the trial
   free: { maxActiveHabits: number; maxActiveGoals: number; historyDays: number };
@@ -15,6 +16,7 @@ export interface PricingConfig {
 }
 
 const defaults: PricingConfig = {
+  productName: "Extra Colour Themes",
   currency: "EUR",
   trialDays: 3,
   free: { maxActiveHabits: 7, maxActiveGoals: 2, historyDays: 30 },

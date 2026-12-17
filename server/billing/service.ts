@@ -8,7 +8,7 @@
  *  - If a provider is not configured, checkout returns 503 "not available" — never a fake success.
  */
 import crypto from "node:crypto";
-import { pool } from "../db/pool.js";
+import { pool, tx as dbTx, type Queryable } from "../db/pool.js";
 import { config } from "../config.js";
 import { pricing, type PlanCode } from "../pricing.js";
 import { HttpError } from "../lib/errors.js";
@@ -29,15 +29,18 @@ interface SubState {
   userId: string; provider: Provider; customerId?: string | null; subscriptionId?: string | null; planCode: string;
   status: "trialing" | "active" | "past_due" | "canceled" | "incomplete" | "expired";
   trialEndsAt?: Date | null; currentPeriodEnd?: Date | null; cancelAtPeriodEnd?: boolean; meta?: Record<string, unknown>;
+  /** Verified values from the provider; fall back to display config when unknown. */
+  amountMinor?: number | null; currency?: string | null; billingInterval?: "month" | "year" | null;
+  providerPlanId?: string | null; lastPaymentReference?: string | null;
 }
 
-export async function upsertSubscription(s: SubState) {
+export async function upsertSubscription(s: SubState, db: Queryable = pool) {
   const plan = pricing.plans[s.planCode as PlanCode];
-  await pool.query(
+  await db.query(
     `INSERT INTO subscriptions(user_id, provider, provider_customer_id, provider_subscription_id, plan_code, status,
         trial_ends_at, current_period_end, cancel_at_period_end, had_trial, provider_meta, amount_minor, currency,
-        canceled_at, converted_from_trial_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$6='trialing',$10,$11,$12, CASE WHEN $6 IN ('canceled','expired') THEN now() END, NULL)
+        canceled_at, converted_from_trial_at, billing_interval, provider_plan_id, last_payment_reference)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$6='trialing',$10,$11,$12, CASE WHEN $6 IN ('canceled','expired') THEN now() END, NULL, $13, $14, $15)
      ON CONFLICT (user_id) DO UPDATE SET
        provider=EXCLUDED.provider,
        provider_customer_id=COALESCE(EXCLUDED.provider_customer_id, subscriptions.provider_customer_id),
@@ -50,13 +53,17 @@ export async function upsertSubscription(s: SubState) {
        provider_meta=subscriptions.provider_meta || EXCLUDED.provider_meta,
        amount_minor=COALESCE(EXCLUDED.amount_minor, subscriptions.amount_minor),
        currency=COALESCE(EXCLUDED.currency, subscriptions.currency),
+       billing_interval=COALESCE(EXCLUDED.billing_interval, subscriptions.billing_interval),
+       provider_plan_id=COALESCE(EXCLUDED.provider_plan_id, subscriptions.provider_plan_id),
+       last_payment_reference=COALESCE(EXCLUDED.last_payment_reference, subscriptions.last_payment_reference),
        converted_from_trial_at=CASE WHEN subscriptions.status='trialing' AND EXCLUDED.status='active' THEN now() ELSE subscriptions.converted_from_trial_at END,
        canceled_at=CASE WHEN EXCLUDED.status IN ('canceled','expired') AND subscriptions.status NOT IN ('canceled','expired') THEN now()
                         WHEN EXCLUDED.status IN ('active','trialing') THEN NULL ELSE subscriptions.canceled_at END,
        updated_at=now()`,
     [s.userId, s.provider, s.customerId ?? null, s.subscriptionId ?? null, s.planCode, s.status,
      s.trialEndsAt ?? null, s.currentPeriodEnd ?? null, !!s.cancelAtPeriodEnd, JSON.stringify(s.meta ?? {}),
-     plan?.amountMinor ?? null, pricing.currency]);
+     s.amountMinor ?? plan?.amountMinor ?? null, s.currency ?? pricing.currency,
+     s.billingInterval ?? plan?.interval ?? null, s.providerPlanId ?? null, s.lastPaymentReference ?? null]);
 }
 
 /** Records a provider event once. Returns false if it was already processed (idempotency). */
@@ -153,12 +160,24 @@ export async function handleStripeWebhook(raw: Buffer, signature: string | undef
 
 // ------------------------------------------------------------ Paystack
 
+/** Raised when Paystack can't be reached or answers 5xx: callers must not treat the payment as failed. */
+const providerUnavailable = () =>
+  new HttpError(503, "We couldn't reach the payment provider to confirm this payment. Please try again in a moment.", "provider_unavailable");
+
 async function paystack(method: "GET" | "POST", path: string, body?: unknown) {
-  const r = await fetch(`https://api.paystack.co${path}`, {
-    method, headers: { Authorization: `Bearer ${config.paystack.secretKey}`, "Content-Type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const json: any = await r.json();
+  let r: Response;
+  try {
+    r = await fetch(`https://api.paystack.co${path}`, {
+      method, headers: { Authorization: `Bearer ${config.paystack.secretKey}`, "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    log.error({ path: path.split("/").slice(0, 2).join("/") }, "paystack unreachable");
+    throw providerUnavailable();
+  }
+  if (r.status >= 500) { log.error({ status: r.status }, "paystack 5xx"); throw providerUnavailable(); }
+  const json: any = await r.json().catch(() => ({}));
   if (!r.ok || json.status === false) { log.error({ status: r.status }, "paystack api error"); throw new HttpError(502, "Payment provider error. Please try again.", "provider_error"); }
   return json.data;
 }
@@ -169,8 +188,183 @@ export function verifyPaystackSignature(raw: Buffer, header: string | undefined,
   return header.length === expected.length && crypto.timingSafeEqual(Buffer.from(header), Buffer.from(expected));
 }
 
-const planFromPaystack = (code: string): PlanCode | null =>
-  (Object.entries(config.paystack.plans).find(([, v]) => v === code)?.[0] as PlanCode) ?? null;
+const planFromPaystack = (code: string | null | undefined): PlanCode | null =>
+  (code && (Object.entries(config.paystack.plans).find(([, v]) => v === code)?.[0] as PlanCode)) || null;
+
+export interface ProviderPlan { planCode: PlanCode; providerPlanId: string; id: number; amountMinor: number; currency: string; interval: "month" | "year" }
+
+const planCache = new Map<string, { at: number; plan: ProviderPlan }>();
+/** The plan as configured in Paystack (trusted source for amount, currency and interval). Cached 10 minutes. */
+export async function paystackPlan(planCode: PlanCode): Promise<ProviderPlan> {
+  const providerPlanId = config.paystack.plans[planCode];
+  const hit = planCache.get(providerPlanId);
+  if (hit && Date.now() - hit.at < 600_000) return hit.plan;
+  const p = await paystack("GET", `/plan/${encodeURIComponent(providerPlanId)}`);
+  const interval = p.interval === "annually" ? "year" : p.interval === "monthly" ? "month" : null;
+  if (!interval || typeof p.amount !== "number" || !p.currency)
+    throw new HttpError(500, "The Paystack plan is not set up as a monthly or annual plan.", "plan_misconfigured");
+  const plan: ProviderPlan = { planCode, providerPlanId, id: p.id, amountMinor: p.amount, currency: String(p.currency).toUpperCase(), interval };
+  planCache.set(providerPlanId, { at: Date.now(), plan });
+  return plan;
+}
+export const _clearPaystackPlanCache = () => planCache.clear();
+
+/** Real prices as charged by Paystack, for display. Never throws: returns null if Paystack can't be read. */
+export async function paystackPrices() {
+  if (!availableProviders().includes("paystack")) return null;
+  try {
+    const out: Partial<Record<PlanCode, { amountMinor: number; currency: string; interval: string }>> = {};
+    for (const code of Object.keys(config.paystack.plans) as PlanCode[]) {
+      const p = await paystackPlan(code);
+      out[code] = { amountMinor: p.amountMinor, currency: p.currency, interval: p.interval };
+    }
+    return out;
+  } catch { return null; }
+}
+
+const addInterval = (d: Date, interval: "month" | "year") => {
+  const x = new Date(d);
+  if (interval === "year") x.setUTCFullYear(x.getUTCFullYear() + 1); else x.setUTCMonth(x.getUTCMonth() + 1);
+  return x;
+};
+
+type ChargeOutcome =
+  | { ok: true; applied: boolean; reference: string }
+  | { ok: false; reason: "unknown_plan" | "amount_mismatch" | "currency_mismatch" | "customer_mismatch" | "unknown_user"; reference: string };
+
+/**
+ * Applies a successful Paystack charge, read from Paystack's API (never from the browser).
+ * Checks plan, amount, currency and customer against trusted server configuration, then marks the
+ * payment row successful exactly once and activates the subscription. Safe to call repeatedly and
+ * concurrently (verify endpoint + webhook): only the first call applies.
+ */
+async function applyPaystackCharge(tx: any, userId: string | null): Promise<ChargeOutcome> {
+  const reference = String(tx.reference);
+  const existing = (await pool.query(`SELECT * FROM payments WHERE provider='paystack' AND reference=$1`, [reference])).rows[0];
+  if (existing?.status === "success") return { ok: true, applied: false, reference };
+  userId = existing?.user_id ?? userId;
+  const reject = async (reason: Exclude<ChargeOutcome, { ok: true }>["reason"]) => {
+    log.warn({ reason }, "paystack charge rejected");
+    await pool.query(
+      `INSERT INTO payments(user_id, provider, reference, status, failure_reason, amount_minor, currency, provider_transaction_id, verified_at)
+       VALUES ($1,'paystack',$2,'rejected',$3,$4,$5,$6,now())
+       ON CONFLICT (provider, reference) DO UPDATE SET status='rejected', failure_reason=EXCLUDED.failure_reason,
+         amount_minor=EXCLUDED.amount_minor, currency=EXCLUDED.currency, provider_transaction_id=EXCLUDED.provider_transaction_id,
+         verified_at=now(), updated_at=now()
+       WHERE payments.status <> 'success'`,
+      [userId, reference, reason, tx.amount ?? null, tx.currency ? String(tx.currency).toUpperCase() : null, tx.id != null ? String(tx.id) : null]);
+    return { ok: false as const, reason, reference };
+  };
+  if (!userId) return reject("unknown_user");
+
+  const planCode = planFromPaystack(tx.plan_object?.plan_code ?? (typeof tx.plan === "string" ? tx.plan : tx.plan?.plan_code));
+  if (!planCode || (existing?.plan_code && existing.plan_code !== planCode)) return reject("unknown_plan");
+  const plan = await paystackPlan(planCode);
+  const currency = String(tx.currency ?? "").toUpperCase();
+  if (currency !== plan.currency) return reject("currency_mismatch");
+  if (tx.amount !== plan.amountMinor || (existing?.expected_amount_minor != null && tx.amount !== existing.expected_amount_minor)) return reject("amount_mismatch");
+  const user = (await pool.query(`SELECT email FROM users WHERE id=$1`, [userId])).rows[0];
+  if (!user || String(tx.customer?.email ?? "").toLowerCase() !== user.email.toLowerCase()) return reject("customer_mismatch");
+
+  const paidAt = tx.paid_at ? new Date(tx.paid_at) : new Date();
+
+  // Find the recurring subscription Paystack created for this customer + plan (may lag a few seconds).
+  let sub: any = null;
+  if (tx.customer?.id != null) {
+    try {
+      const list = await paystack("GET", `/subscription?customer=${encodeURIComponent(tx.customer.id)}&plan=${encodeURIComponent(plan.id)}`);
+      sub = (Array.isArray(list) ? list : []).filter((x: any) => ["active", "non-renewing"].includes(x.status))
+        .sort((a: any, b: any) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")))[0] ?? null;
+    } catch { sub = null; } // payment is verified; the subscription code arrives later via webhook
+    if (sub?.subscription_code) {
+      const owner = (await pool.query(`SELECT user_id FROM subscriptions WHERE provider='paystack' AND provider_subscription_id=$1`, [sub.subscription_code])).rows[0]?.user_id;
+      if (owner && owner !== userId) { log.warn("paystack subscription code already linked to another account; ignoring it"); sub = null; }
+    }
+  }
+
+  // Claim the payment and activate in ONE transaction: either both happen or neither does,
+  // and only one concurrent caller (verify page or webhook) gets the claim.
+  return dbTx(async (db) => {
+    const claimed = await db.query(
+      `INSERT INTO payments(user_id, provider, reference, plan_code, provider_plan_id, billing_interval, expected_amount_minor, expected_currency,
+          amount_minor, currency, status, provider_transaction_id, paid_at, verified_at)
+       VALUES ($1,'paystack',$2,$3,$4,$5,$6,$7,$6,$7,'success',$8,$9,now())
+       ON CONFLICT (provider, reference) DO UPDATE SET status='success', plan_code=EXCLUDED.plan_code, provider_plan_id=EXCLUDED.provider_plan_id,
+         billing_interval=EXCLUDED.billing_interval, amount_minor=EXCLUDED.amount_minor, currency=EXCLUDED.currency,
+         provider_transaction_id=EXCLUDED.provider_transaction_id, paid_at=EXCLUDED.paid_at, failure_reason=NULL, verified_at=now(), updated_at=now()
+       WHERE payments.status <> 'success'
+       RETURNING 1`,
+      [userId, reference, planCode, plan.providerPlanId, plan.interval, plan.amountMinor, plan.currency, tx.id != null ? String(tx.id) : null, paidAt]);
+    if (!claimed.rowCount) return { ok: true as const, applied: false, reference };
+    await upsertSubscription({
+      userId: userId!, provider: "paystack", customerId: tx.customer?.customer_code ?? null, subscriptionId: sub?.subscription_code ?? null,
+      planCode, status: "active", cancelAtPeriodEnd: sub?.status === "non-renewing",
+      // The verified payment covers one interval; Paystack's next payment date replaces it when known.
+      currentPeriodEnd: sub?.next_payment_date ? new Date(sub.next_payment_date) : addInterval(paidAt, plan.interval),
+      meta: sub ? { email_token: sub.email_token, next_payment_verified: !!sub.next_payment_date } : { next_payment_verified: false },
+      amountMinor: tx.amount, currency, billingInterval: plan.interval, providerPlanId: plan.providerPlanId, lastPaymentReference: reference,
+    }, db);
+    return { ok: true as const, applied: true, reference };
+  });
+}
+
+const REFERENCE_RE = /^[A-Za-z0-9._\-=]{6,100}$/;
+
+export type VerifyStatus = "success" | "pending" | "failed" | "abandoned" | "rejected";
+
+/** Summary of a payment for the success page, from stored (verified) data only. */
+async function paymentSummary(reference: string, userId: string) {
+  const p = (await pool.query(`SELECT * FROM payments WHERE provider='paystack' AND reference=$1 AND user_id=$2`, [reference, userId])).rows[0];
+  const s = (await pool.query(`SELECT * FROM subscriptions WHERE user_id=$1`, [userId])).rows[0];
+  const isCurrent = s?.last_payment_reference === reference;
+  let savingsPct: number | null = null;
+  if (p?.plan_code === "premium_annual") {
+    try {
+      const [m, a] = await Promise.all([paystackPlan("premium_monthly"), paystackPlan("premium_annual")]);
+      if (m.currency === a.currency && m.amountMinor > 0) savingsPct = Math.round((1 - a.amountMinor / (m.amountMinor * 12)) * 100);
+    } catch { savingsPct = null; }
+  }
+  return {
+    reference,
+    productName: pricing.productName,
+    planCode: p?.plan_code ?? null,
+    planLabel: p?.plan_code ? pricing.plans[p.plan_code as PlanCode]?.label ?? null : null,
+    interval: p?.billing_interval ?? null,
+    amountMinor: p?.status === "success" ? p.amount_minor : null,
+    currency: p?.status === "success" ? p.currency : null,
+    paidAt: p?.paid_at ?? null,
+    // Only shown when it came from Paystack's subscription record.
+    nextBillingDate: isCurrent && s?.provider_meta?.next_payment_verified && !s.cancel_at_period_end ? s.current_period_end : null,
+    savingsPct,
+  };
+}
+
+/** Called by the success page. Confirms a payment with Paystack's API for the signed-in user. */
+export async function verifyPaystackPayment(user: { id: string; email: string }, reference: string) {
+  if (!config.paystack.secretKey) throw new HttpError(503, "Paystack is not configured", "not_configured");
+  if (!REFERENCE_RE.test(reference)) throw new HttpError(400, "This payment link is not valid.", "invalid_reference");
+  const row = (await pool.query(`SELECT * FROM payments WHERE provider='paystack' AND reference=$1`, [reference])).rows[0];
+  // Unknown reference or someone else's: same answer, so references can't be probed.
+  if (!row || row.user_id !== user.id) throw new HttpError(404, "We couldn't find this payment on your account.", "invalid_reference");
+  if (row.status === "success") return { status: "success" as VerifyStatus, alreadyProcessed: true, payment: await paymentSummary(reference, user.id) };
+  if (row.status === "rejected") return { status: "rejected" as VerifyStatus, alreadyProcessed: true, reason: row.failure_reason, payment: await paymentSummary(reference, user.id) };
+
+  const tx = await paystack("GET", `/transaction/verify/${encodeURIComponent(reference)}`);
+  if (String(tx.reference) !== reference) throw new HttpError(502, "Payment provider error. Please try again.", "provider_error");
+  let status: VerifyStatus;
+  let reason: string | undefined;
+  if (tx.status === "success") {
+    const out = await applyPaystackCharge(tx, user.id);
+    status = out.ok ? "success" : "rejected";
+    if (!out.ok) reason = out.reason;
+    if (out.ok && !out.applied) return { status, alreadyProcessed: true, payment: await paymentSummary(reference, user.id) };
+  } else {
+    status = tx.status === "failed" || tx.status === "reversed" ? "failed" : tx.status === "abandoned" ? "abandoned" : "pending";
+    await pool.query(`UPDATE payments SET status=$2, updated_at=now() WHERE provider='paystack' AND reference=$1 AND status NOT IN ('success','rejected')`,
+      [reference, status === "pending" ? "pending" : status]);
+  }
+  return { status, alreadyProcessed: false, ...(reason ? { reason } : {}), payment: await paymentSummary(reference, user.id) };
+}
 
 export async function handlePaystackWebhook(raw: Buffer, signature: string | undefined) {
   if (!config.paystack.secretKey) throw new HttpError(503, "Paystack is not configured", "not_configured");
@@ -179,43 +373,64 @@ export async function handlePaystackWebhook(raw: Buffer, signature: string | und
   const d = event.data ?? {};
   const email = d.customer?.email?.toLowerCase();
   const byEmail = email ? (await pool.query(`SELECT id FROM users WHERE lower(email)=$1`, [email])).rows[0]?.id : null;
-  const userId: string | null = d.metadata?.user_id ?? byEmail ?? null;
+  const byPayment = d.reference ? (await pool.query(`SELECT user_id FROM payments WHERE provider='paystack' AND reference=$1`, [String(d.reference)])).rows[0]?.user_id : null;
+  const userId: string | null = byPayment ?? d.metadata?.user_id ?? byEmail ?? null;
   const eventId = `${event.event}:${d.id ?? d.subscription_code ?? d.reference ?? crypto.createHash("sha256").update(raw).digest("hex")}`;
   if (!(await recordEvent("paystack", eventId, event.event, userId, event.event === "charge.success" ? d.amount : null, d.currency))) return { received: true, duplicate: true };
-  if (!userId) return { received: true };
-  const planCode = planFromPaystack(d.plan?.plan_code ?? "") ?? "premium_monthly";
-  switch (event.event) {
-    case "subscription.create":
-      await upsertSubscription({ userId, provider: "paystack", customerId: d.customer?.customer_code, subscriptionId: d.subscription_code,
-        planCode, status: "active", currentPeriodEnd: d.next_payment_date ? new Date(d.next_payment_date) : null, meta: { email_token: d.email_token } });
-      break;
-    case "subscription.not_renew":
-      await upsertSubscription({ userId, provider: "paystack", subscriptionId: d.subscription_code, planCode, status: "active", cancelAtPeriodEnd: true,
-        currentPeriodEnd: d.next_payment_date ? new Date(d.next_payment_date) : null });
-      break;
-    case "subscription.disable":
-      await upsertSubscription({ userId, provider: "paystack", subscriptionId: d.subscription_code, planCode, status: "canceled" });
-      break;
-    case "invoice.payment_failed":
-      await upsertSubscription({ userId, provider: "paystack", subscriptionId: d.subscription?.subscription_code, planCode, status: "past_due" });
-      break;
-    case "invoice.update":
-    case "charge.success": {
-      // Renewal paid: re-read the subscription from Paystack to get the authoritative next payment date.
-      const code = d.subscription?.subscription_code ?? (await pool.query(`SELECT provider_subscription_id FROM subscriptions WHERE user_id=$1 AND provider='paystack'`, [userId])).rows[0]?.provider_subscription_id;
-      if (code) await syncPaystack(userId, code);
-      break;
+  try {
+    if (!userId && event.event !== "charge.success") return { received: true };
+    const planCode = planFromPaystack(d.plan?.plan_code);
+    switch (event.event) {
+      case "charge.success": {
+        // Never trust the payload alone: re-read the transaction from Paystack's API.
+        if (!d.reference) break;
+        const tx = await paystack("GET", `/transaction/verify/${encodeURIComponent(String(d.reference))}`);
+        if (tx.status === "success" && (tx.plan || tx.plan_object?.plan_code)) await applyPaystackCharge(tx, userId);
+        break;
+      }
+      case "subscription.create":
+        if (!planCode) break;
+        await upsertSubscription({ userId: userId!, provider: "paystack", customerId: d.customer?.customer_code, subscriptionId: d.subscription_code,
+          planCode, status: "active", currentPeriodEnd: d.next_payment_date ? new Date(d.next_payment_date) : null,
+          meta: { email_token: d.email_token, ...(d.next_payment_date ? { next_payment_verified: true } : {}) } });
+        break;
+      case "subscription.not_renew":
+        if (!planCode) break;
+        await upsertSubscription({ userId: userId!, provider: "paystack", subscriptionId: d.subscription_code, planCode, status: "active", cancelAtPeriodEnd: true,
+          currentPeriodEnd: d.next_payment_date ? new Date(d.next_payment_date) : null });
+        break;
+      case "subscription.disable":
+        if (!planCode) break;
+        await upsertSubscription({ userId: userId!, provider: "paystack", subscriptionId: d.subscription_code, planCode, status: "canceled" });
+        break;
+      case "invoice.payment_failed":
+        if (!planCode && !d.subscription?.plan?.plan_code) break;
+        await upsertSubscription({ userId: userId!, provider: "paystack", subscriptionId: d.subscription?.subscription_code,
+          planCode: planCode ?? planFromPaystack(d.subscription?.plan?.plan_code)!, status: "past_due" });
+        break;
+      case "invoice.update": {
+        const code = d.subscription?.subscription_code;
+        if (code && userId) await syncPaystack(userId, code);
+        break;
+      }
     }
+  } catch (e) {
+    // Let Paystack retry: forget the event so the retry is processed.
+    await pool.query(`DELETE FROM billing_events WHERE provider='paystack' AND event_id=$1`, [eventId]);
+    throw e;
   }
   return { received: true };
 }
 
 async function syncPaystack(userId: string, code: string) {
   const s = await paystack("GET", `/subscription/${encodeURIComponent(code)}`);
+  const planCode = planFromPaystack(s.plan?.plan_code);
+  if (!planCode) { log.warn("paystack subscription with unknown plan"); return; }
   const status: SubState["status"] = s.status === "active" ? "active" : s.status === "non-renewing" ? "active" : s.status === "attention" ? "past_due" : "canceled";
   await upsertSubscription({ userId, provider: "paystack", customerId: s.customer?.customer_code, subscriptionId: s.subscription_code,
-    planCode: planFromPaystack(s.plan?.plan_code) ?? "premium_monthly", status, cancelAtPeriodEnd: s.status === "non-renewing",
-    currentPeriodEnd: s.next_payment_date ? new Date(s.next_payment_date) : null, meta: { email_token: s.email_token } });
+    planCode, status, cancelAtPeriodEnd: s.status === "non-renewing",
+    currentPeriodEnd: s.next_payment_date ? new Date(s.next_payment_date) : null,
+    meta: { email_token: s.email_token, ...(s.next_payment_date ? { next_payment_verified: true } : {}) } });
 }
 
 // ------------------------------------------------------------ user-facing operations
@@ -245,12 +460,18 @@ export async function createCheckout(user: { id: string; email: string }, provid
     const s = await stripe("POST", "/checkout/sessions", params);
     return { url: s.url as string };
   }
-  // Paystack: amount is taken from the plan configured in Paystack.
+  // Paystack: amount and currency come from the plan as configured in Paystack, not from display config.
+  const plan = await paystackPlan(planCode);
+  const reference = `ownit_${crypto.randomUUID().replace(/-/g, "")}`;
+  await pool.query(
+    `INSERT INTO payments(user_id, provider, reference, plan_code, provider_plan_id, billing_interval, expected_amount_minor, expected_currency, status)
+     VALUES ($1,'paystack',$2,$3,$4,$5,$6,$7,'initialized')`,
+    [user.id, reference, planCode, plan.providerPlanId, plan.interval, plan.amountMinor, plan.currency]);
   const d = await paystack("POST", "/transaction/initialize", {
-    email: user.email, amount: pricing.plans[planCode].amountMinor, plan: config.paystack.plans[planCode],
-    callback_url: `${config.appUrl}/settings/billing?checkout=success`, metadata: { user_id: user.id, plan_code: planCode },
+    email: user.email, amount: plan.amountMinor, currency: plan.currency, plan: plan.providerPlanId, reference,
+    callback_url: `${config.appUrl}/payment/success`, metadata: { user_id: user.id, plan_code: planCode },
   });
-  return { url: d.authorization_url as string };
+  return { url: d.authorization_url as string, reference };
 }
 
 /** Stripe: hosted customer portal (cancel, change card, invoices). */

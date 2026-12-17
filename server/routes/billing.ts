@@ -4,15 +4,24 @@ import { requireUser } from "../lib/auth.js";
 import { parse } from "../lib/validate.js";
 import { getEntitlement } from "../lib/entitlements.js";
 import { pricing, PLAN_CODES } from "../pricing.js";
-import { availableProviders, cancelAtProvider, createCheckout, createPortal, handlePaystackWebhook, handleStripeWebhook, syncFromProvider } from "../billing/service.js";
+import { availableProviders, cancelAtProvider, paystackPrices, verifyPaystackPayment, createCheckout, createPortal, handlePaystackWebhook, handleStripeWebhook, syncFromProvider } from "../billing/service.js";
 import { track } from "../lib/track.js";
 import { pool } from "../db/pool.js";
 
 export const billingRouter = Router();
 
 /** Public pricing (display values from config). */
-billingRouter.get("/pricing", (_req, res) => {
-  res.json({ ...pricing, providers: availableProviders() });
+billingRouter.get("/pricing", async (_req, res) => {
+  // providerPrices: what Paystack will actually charge (its plan currency may differ from the display currency).
+  res.json({ ...pricing, providers: availableProviders(), providerPrices: { paystack: await paystackPrices() } });
+});
+
+/** Success page: confirm a Paystack payment server-to-server. The URL reference alone proves nothing. */
+billingRouter.post("/paystack/verify", requireUser, async (req, res) => {
+  const b = parse(z.object({ reference: z.string().trim().min(1).max(200) }), req.body);
+  const r = await verifyPaystackPayment(req.user!, b.reference);
+  if (r.status === "success" && !r.alreadyProcessed) track(req.user!.id, "subscription_activated");
+  res.json(r);
 });
 
 // Webhooks need the raw body for signature verification.

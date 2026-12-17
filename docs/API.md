@@ -66,9 +66,10 @@ Dates are `YYYY-MM-DD` in the user's time zone; times are `HH:MM`.
 ## Billing — `/billing`
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/billing/pricing` | Public display prices, trial days, free limits, configured providers |
+| GET | `/billing/pricing` | Public display prices, trial days, free limits, configured providers, `providerPrices.paystack` (the real amount/currency of each configured Paystack plan, read from Paystack; `null` if unavailable) |
 | GET | `/billing/status` | Entitlement, `trialAvailable` |
-| POST | `/billing/checkout` | `{provider: "stripe"\|"paystack", plan: "premium_monthly"\|"premium_annual"}` → `{url}` of hosted checkout. 503 if provider not configured. **Grants nothing by itself** |
+| POST | `/billing/checkout` | `{provider: "stripe"\|"paystack", plan: "premium_monthly"\|"premium_annual"}` → `{url}` of hosted checkout (Paystack also returns `reference`). 503 if provider not configured. Paystack: records a `payments` row with the plan's real amount/currency and sets `callback_url` to `/payment/success`. **Grants nothing by itself** |
+| POST | `/billing/paystack/verify` | Signed in. `{reference}` → verifies the transaction with Paystack's API (never trusts the URL), checks owner, plan, amount, currency and customer, then activates the subscription once (atomic, idempotent). Returns `{status: "success"\|"pending"\|"failed"\|"abandoned"\|"rejected", alreadyProcessed, payment}`. 400 malformed / 404 unknown or another user's reference / 503 Paystack unreachable |
 | POST | `/billing/portal` | Stripe customer portal URL (card, invoices, cancel) |
 | POST | `/billing/cancel` | Cancel at period end |
 | POST | `/billing/restore` | Re-read subscription from provider |

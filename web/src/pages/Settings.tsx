@@ -63,7 +63,8 @@ function Billing() {
                 {code === "premium_annual" && monthly && annual && <div className="small muted">Saves {Math.round((1 - annual / (monthly * 12)) * 100)}% vs monthly</div>}
                 <div className="row" style={{ marginTop: 10 }}>
                   {providers.includes("stripe") && <button className="btn" disabled={busy} onClick={() => run(() => api.post("/billing/checkout", { provider: "stripe", plan: code }))}>{status.trialAvailable ? `Start ${pricing.trialDays}-day free trial` : "Upgrade"}</button>}
-                  {providers.includes("paystack") && <button className="btn secondary" disabled={busy} onClick={() => run(() => api.post("/billing/checkout", { provider: "paystack", plan: code }))}>Pay with Paystack</button>}
+                  {providers.includes("paystack") && <button className="btn secondary" disabled={busy} onClick={() => run(() => api.post("/billing/checkout", { provider: "paystack", plan: code }))}>
+                    {(() => { const pp = pricing.providerPrices?.paystack?.[code]; return pp && (pp.currency !== pricing.currency || pp.amountMinor !== p.amountMinor) ? `Pay ${money(pp.amountMinor, pp.currency)} with Paystack` : "Pay with Paystack"; })()}</button>}
                 </div>
               </div>
             ))}
@@ -123,7 +124,11 @@ export function Settings() {
   const [del, setDel] = useState({ password: "", confirm: "" });
   const [err, setErr] = useState<unknown>(null), [msg, setMsg] = useState("");
   const premium = me?.entitlement.plan === "premium";
-  useEffect(() => { if (location.pathname.endsWith("/billing")) document.getElementById("billing")?.scrollIntoView(); }, []);
+  useEffect(() => {
+    // After the shell's scroll-to-top on navigation: jump to #themes (from the payment page) or /settings/billing.
+    const id = location.hash === "#themes" ? "themes" : location.pathname.endsWith("/billing") ? "billing" : null;
+    if (id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" }));
+  }, []);
   const go = async (fn: () => Promise<unknown>, ok: string) => { setErr(null); setMsg(""); try { await fn(); setMsg(ok); await refresh(); } catch (e) { setErr(e); } };
   const saveProfile = (e: FormEvent) => { e.preventDefault(); go(() => api.patch("/me", { ...p, mainGoals: p.mainGoals || null }), "Profile saved."); };
   return (
@@ -139,11 +144,11 @@ export function Settings() {
         <div className="field"><label htmlFor="mg">What you're working toward</label><textarea id="mg" className="input" maxLength={1000} value={p.mainGoals} onChange={(e) => setP({ ...p, mainGoals: e.target.value })} /></div>
         <button className="btn">Save profile</button>
       </form>
-      <div className="panel"><h2>Theme</h2>
+      <div className="panel" id="themes"><h2>Colour themes</h2>
         <div className="chips">{(["royal", "midnight", "forest", "sunrise"] as const).map((t) => (
           <button key={t} className="chip" aria-pressed={(me?.user.preferences?.theme ?? "royal") === t} disabled={!premium && t !== "royal"}
             onClick={() => go(() => api.patch("/me", { preferences: { theme: t } }), "Theme updated.")}>{t[0].toUpperCase() + t.slice(1)}</button>))}</div>
-        {!premium && <p className="small muted" style={{ marginTop: 8 }}>Extra themes come with Premium.</p>}
+        {!premium && <p className="small muted" style={{ marginTop: 8 }}>Extra colour themes come with Premium.</p>}
       </div>
       <Notifications />
       <form className="panel" onSubmit={(e) => { e.preventDefault(); go(async () => { await api.post("/auth/change-password", pw); setPw({ currentPassword: "", newPassword: "" }); }, "Password changed. Other devices were signed out."); }}>
