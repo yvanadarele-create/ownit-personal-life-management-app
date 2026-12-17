@@ -95,7 +95,7 @@ describe("verification", () => {
     const r = await verify(c, ref);
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ status: "success", alreadyProcessed: false });
-    expect(r.body.payment).toMatchObject({ productName: "Extra Colour Themes", planCode: "premium_monthly", planLabel: "Monthly", interval: "month",
+    expect(r.body.payment).toMatchObject({ productName: "OWNIT Premium", planCode: "premium_monthly", planLabel: "Monthly", interval: "month",
       amountMinor: 499, currency: "EUR", reference: ref, nextBillingDate: expect.stringContaining("2027-01-17"), savingsPct: null });
     const ent = (await c.get("/api/me")).body.entitlement;
     expect(ent).toMatchObject({ plan: "premium", provider: "paystack", planCode: "premium_monthly" });

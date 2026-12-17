@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api, fmtDate } from "../lib/api";
 import { CrownRing, ErrorBox, Toast, useLoad } from "../components/Ui";
 import { ICheck, IDots } from "../components/Icons";
+import { DailyNote } from "./Coach";
 
 interface Item {
   habitId: string; state: "done" | "skipped" | "pending"; flexible: boolean; weekDone?: number; weekTarget?: number;
@@ -92,6 +93,8 @@ export function Today() {
         </div>
         <CrownRing done={data.progress.done} total={data.progress.total} />
       </section>
+
+      <DailyNote />
 
       {data.weeklyReviewDue && (
         <div className="notice spread"><span>Your weekly review is ready. Five minutes to look back and set next week's focus.</span>

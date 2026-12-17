@@ -14,6 +14,7 @@ import { authRouter } from "./routes/auth.js";
 import { habitsRouter } from "./routes/habits.js";
 import { progressRouter } from "./routes/progress.js";
 import { personalRouter } from "./routes/personal.js";
+import { aiRouter } from "./routes/ai.js";
 import { billingRouter } from "./routes/billing.js";
 import { notificationsRouter } from "./routes/notifications.js";
 import { adminRouter } from "./routes/admin.js";
@@ -54,6 +55,7 @@ export function createApp() {
   api.use("/notifications", notificationsRouter);
   api.use("/admin", adminRouter);
   api.use("/cron", cronRouter);
+  api.use("/ai", aiRouter);
   api.use("/", progressRouter);
   api.use("/", personalRouter);
   api.use((_req, _res, next) => next(new HttpError(404, "Not found", "not_found")));

@@ -11,15 +11,17 @@ export interface PricingConfig {
   productName: string;                  // name shown on checkout confirmations
   currency: string;
   trialDays: number;                    // 0 disables the trial
-  free: { maxActiveHabits: number; maxActiveGoals: number; historyDays: number };
+  free: { maxActiveHabits: number; maxActiveGoals: number; historyDays: number; aiCoachMessagesPerMonth: number };
+  premium: { aiCoachMessagesPerDay: number };
   plans: Record<PlanCode, { label: string; amountMinor: number; interval: "month" | "year" }>;
 }
 
 const defaults: PricingConfig = {
-  productName: "Extra Colour Themes",
+  productName: "OWNIT Premium",
   currency: "EUR",
   trialDays: 3,
-  free: { maxActiveHabits: 7, maxActiveGoals: 2, historyDays: 30 },
+  free: { maxActiveHabits: 3, maxActiveGoals: 1, historyDays: 14, aiCoachMessagesPerMonth: 5 },
+  premium: { aiCoachMessagesPerDay: 60 },
   plans: {
     premium_monthly: { label: "Monthly", amountMinor: 499, interval: "month" },
     premium_annual: { label: "Annual", amountMinor: 3999, interval: "year" },

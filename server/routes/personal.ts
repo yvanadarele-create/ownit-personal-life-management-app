@@ -330,6 +330,8 @@ personalRouter.get("/account/export", async (req, res) => {
     weeklyReviews: (await q(`SELECT week_start, content_enc FROM weekly_reviews WHERE user_id=$1`)).map((r) => ({ weekStart: r.week_start, ...decryptJson<object>(r.content_enc) })),
     challenges: await q(`SELECT habit_id, title, target_count, window_days, start_date, status FROM challenges WHERE user_id=$1`),
     achievements: await q(`SELECT code, habit_id, achieved_at FROM user_achievements WHERE user_id=$1`),
+    aiCoachMessages: (await q(`SELECT role, content_enc, created_at FROM coach_messages WHERE user_id=$1 ORDER BY created_at`))
+      .map((r: any) => ({ role: r.role, text: decryptJson(r.content_enc), createdAt: r.created_at })),
     payments: await q(`SELECT provider, reference, plan_code, billing_interval, amount_minor, currency, status, paid_at, created_at FROM payments WHERE user_id=$1 ORDER BY created_at`),
     subscription: (await q(`SELECT provider, plan_code, status, trial_ends_at, current_period_end, cancel_at_period_end FROM subscriptions WHERE user_id=$1`))[0] ?? null,
   };

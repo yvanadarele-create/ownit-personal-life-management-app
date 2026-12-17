@@ -32,9 +32,14 @@ export function Landing() {
                 </li>
               ))}
             </ul>
+            <div className="hero-coach" aria-label="Example of the OWNIT AI coach">
+              <span className="coach-orb small" aria-hidden="true" />
+              <p><strong>Your coach:</strong> 12 days of reading in a row — your longest yet. Spending slipped twice this week; try logging it right after dinner?</p>
+            </div>
           </div>
         </section>
         <section className="areas" aria-label="What OWNIT covers">
+          <div><h3>An AI coach that knows you</h3><p>Ask how you're doing, plan a routine, or say what's getting in the way. Your coach sees your real habits and streaks, adds habits for you, and writes your weekly review. It never reads your journal.</p></div>
           <div><h3>Every part of your life</h3><p>Body, mind, emotions, faith or spirit, study and work, money, and the personal things only you care about. Use our starting areas or name your own.</p></div>
           <div><h3>Honest progress</h3><p>Real completion rates, weekly reviews and streaks that reflect what you actually did. A missed day is a missed day — not the end of your progress.</p></div>
           <div><h3>Private by default</h3><p>Your journal is encrypted at rest and never shown to anyone else. Export or delete everything whenever you want. No ads.</p></div>

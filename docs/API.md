@@ -76,6 +76,19 @@ Dates are `YYYY-MM-DD` in the user's time zone; times are `HH:MM`.
 | POST | `/billing/webhooks/stripe` | Verifies `Stripe-Signature` (HMAC-SHA256, 5-min tolerance). Handles checkout.session.completed, customer.subscription.*, invoice.paid, invoice.payment_failed |
 | POST | `/billing/webhooks/paystack` | Verifies `x-paystack-signature` (HMAC-SHA512). Handles subscription.create / not_renew / disable, charge.success, invoice.update, invoice.payment_failed |
 
+## AI coach — `/ai` (signed in; Claude API)
+Nothing is sent to Claude until the user opts in. Claude receives display name, main goals, habits, schedules, streaks, completion numbers, goals and coach messages — never journal entries or weekly reflections. Coach messages and AI notes are encrypted at rest.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/ai/status` | `{available, enabled, usage}` |
+| POST | `/ai/consent` | `{enabled}`. Turning it off deletes the coach conversation and AI notes |
+| GET | `/ai/coach` | Conversation history (last 30) and usage |
+| POST | `/ai/coach` | `{message}` → `{reply, actions, usage}`. The coach can create habits/goals (free-plan limits still apply). Free: a few messages a month (402 `ai_limit` after); Premium: daily fair-use cap (429). 403 `ai_consent_required`, 503 `ai_unavailable` |
+| DELETE | `/ai/coach` | Clear the conversation |
+| GET | `/ai/daily` | Premium. Personal note for today, generated once a day |
+| POST | `/ai/weekly-review` | Premium. `{weekStart (Monday), refresh?}` → AI-written review, cached per week |
+
 ## Admin — `/admin` (role `admin` only)
 `GET /admin/metrics` — users (total, new, DAU/WAU/MAU, onboarding), free vs premium, trials and conversion, cancellations, payment failures, revenue by currency/provider, estimated MRR, week-1 and day-30 retention, feature usage counts, recent errors. Aggregates only.
 

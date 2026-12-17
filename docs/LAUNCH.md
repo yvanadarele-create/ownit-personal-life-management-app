@@ -9,7 +9,8 @@
 - User-defined life areas (7 defaults, rename/add/delete)
 - Progress: week/month (free) and year (Premium) views, previous-period trend, day-by-day chart, per-area and per-habit consistency, personal records, milestones, Premium weekday insight
 - Weekly review with accomplishments, slipped habits, areas, data-based suggestions, private encrypted reflection; Premium comparison/best day/streaks
-- Goals with linked habits and contribution stats (free: 2 active)
+- Goals with linked habits and contribution stats (free: 1 active)
+- AI coach (Claude): opt-in chat that knows the user's habits and can add habits/goals; daily AI note and AI weekly review (Premium); free users get a few coach messages a month. Tested against a simulated Claude API, not yet against the live key
 - Personal challenges (N times in M days)
 - Streaks, personal records, 8 milestone types, rest days, comeback messaging — no shame copy, no artificial urgency
 - Private journal (mood + thoughts/achievements/challenges/reflections), encrypted at rest

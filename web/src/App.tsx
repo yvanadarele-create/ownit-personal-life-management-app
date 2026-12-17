@@ -2,7 +2,7 @@ import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from "react-rou
 import { useEffect, type ReactNode } from "react";
 import { useSession } from "./lib/session";
 import { returnPath } from "./lib/api";
-import { Logo, IToday, IHabits, IProgress, IJournal, IMore, IGoals, IReview, IAdmin } from "./components/Icons";
+import { Logo, IToday, IHabits, IProgress, IJournal, IMore, IGoals, IReview, IAdmin, ICoach } from "./components/Icons";
 import { Landing } from "./pages/Landing";
 import { Login, Register } from "./pages/Auth";
 import { Onboarding } from "./pages/Onboarding";
@@ -16,6 +16,7 @@ import { Settings } from "./pages/Settings";
 import { Admin } from "./pages/Admin";
 import { Privacy } from "./pages/Privacy";
 import { PaymentSuccess } from "./pages/PaymentSuccess";
+import { Coach } from "./pages/Coach";
 
 function Loading() { return <div className="main" aria-busy="true"><p className="muted">Loading…</p></div>; }
 
@@ -32,8 +33,9 @@ function RequireAuth({ children }: { children: ReactNode }) {
 const nav = [
   { to: "/", label: "Today", icon: <IToday />, end: true },
   { to: "/habits", label: "Habits", icon: <IHabits /> },
+  { to: "/coach", label: "Coach", icon: <ICoach /> },
   { to: "/progress", label: "Progress", icon: <IProgress /> },
-  { to: "/journal", label: "Journal", icon: <IJournal /> },
+  { to: "/journal", label: "Journal", icon: <IJournal />, railOnly: true },
 ];
 
 function Shell() {
@@ -53,7 +55,7 @@ function Shell() {
       </nav>
       <main className="main" id="main"><Outlet /></main>
       <nav className="tabbar" aria-label="Main">
-        {nav.map((n) => <NavLink key={n.to} to={n.to} end={n.end}>{n.icon}<span>{n.label}</span></NavLink>)}
+        {nav.filter((n) => !n.railOnly).map((n) => <NavLink key={n.to} to={n.to} end={n.end}>{n.icon}<span>{n.label}</span></NavLink>)}
         <NavLink to="/more"><IMore /><span>More</span></NavLink>
       </nav>
     </div>
@@ -66,7 +68,7 @@ function More() {
     <>
       <h1>More</h1>
       <ul className="list panel">
-        {[["/goals", "Goals"], ["/review", "Weekly review"], ["/settings", "Settings & plan"], ...(me?.user.role === "admin" ? [["/admin", "Founder dashboard"]] : [])].map(([to, l]) => (
+        {[["/journal", "Journal"], ["/goals", "Goals"], ["/review", "Weekly review"], ["/settings", "Settings & plan"], ...(me?.user.role === "admin" ? [["/admin", "Founder dashboard"]] : [])].map(([to, l]) => (
           <li key={to}><NavLink to={to} style={{ display: "block", padding: "14px 4px", fontWeight: 600, textDecoration: "none" }}>{l}</NavLink></li>
         ))}
       </ul>
@@ -100,6 +102,7 @@ export function App() {
         <Route path="review/:week" element={<Review />} />
         <Route path="goals" element={<Goals />} />
         <Route path="journal" element={<Journal />} />
+        <Route path="coach" element={<Coach />} />
         <Route path="settings" element={<Settings />} />
         <Route path="settings/billing" element={<Settings />} />
         <Route path="more" element={<More />} />

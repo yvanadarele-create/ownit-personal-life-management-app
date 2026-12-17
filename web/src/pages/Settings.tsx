@@ -52,9 +52,15 @@ function Billing() {
         </>
       ) : (
         <>
-          <p>You're on the <strong>free plan</strong>: daily tracking, up to {me?.entitlement.limits.maxActiveHabits} active habits, {me?.entitlement.limits.maxActiveGoals} goals, the last {me?.entitlement.limits.historyDays} days of progress, weekly reviews, reminders and your private journal. Free forever.</p>
-          <h3>Premium adds</h3>
-          <ul className="small"><li>Unlimited habits and goals</li><li>Full history, monthly and yearly reports</li><li>Detailed weekly reviews and habit insights</li><li>Extra colour themes</li></ul>
+          <p>You're on the <strong>free plan</strong>: daily tracking, up to {me?.entitlement.limits.maxActiveHabits} active habits, {me?.entitlement.limits.maxActiveGoals} goal, the last {me?.entitlement.limits.historyDays} days of progress, reminders, your private journal and a few AI coach messages each month. Free forever.</p>
+          <h3>Premium unlocks</h3>
+          <ul className="premium-list">
+            <li><strong>Your AI coach, every day.</strong> It knows your habits and streaks, plans routines with you and adds habits and goals for you.</li>
+            <li><strong>A personal AI note each morning</strong> and an <strong>AI-written review of every week</strong>, with ideas for the next one.</li>
+            <li><strong>Unlimited habits and goals.</strong></li>
+            <li><strong>Your full history</strong>, monthly and yearly reports, weekday insights and streak summaries.</li>
+            <li>Extra colour themes.</li>
+          </ul>
           <div className="price-grid" style={{ margin: "14px 0" }}>
             {plans.map(([code, p]) => (
               <div key={code} className={`price ${code === "premium_annual" ? "featured" : ""}`}>
@@ -150,6 +156,7 @@ export function Settings() {
             onClick={() => go(() => api.patch("/me", { preferences: { theme: t } }), "Theme updated.")}>{t[0].toUpperCase() + t.slice(1)}</button>))}</div>
         {!premium && <p className="small muted" style={{ marginTop: 8 }}>Extra colour themes come with Premium.</p>}
       </div>
+      <AiSettings />
       <Notifications />
       <form className="panel" onSubmit={(e) => { e.preventDefault(); go(async () => { await api.post("/auth/change-password", pw); setPw({ currentPassword: "", newPassword: "" }); }, "Password changed. Other devices were signed out."); }}>
         <h2>Password</h2>
@@ -158,7 +165,7 @@ export function Settings() {
         <button className="btn secondary">Change password</button>
       </form>
       <div className="panel"><h2>Privacy & your data</h2>
-        <p className="small">Your habits, goals and journal are visible only to you. Journal entries and weekly reflections are encrypted at rest. OWNIT shows no ads and doesn't sell data. <Link to="/privacy">Read the privacy notice</Link>.</p>
+        <p className="small">Your habits, goals and journal are visible only to you. If you turn on the AI coach, your habit data and coach messages are processed by Anthropic's Claude to answer you; your journal never is. Journal entries and weekly reflections are encrypted at rest. OWNIT shows no ads and doesn't sell data. <Link to="/privacy">Read the privacy notice</Link>.</p>
         <div className="row"><a className="btn secondary" href="/api/account/export" download>Download all my data</a>
           <button className="btn ghost" onClick={async () => { await api.post("/auth/logout-all"); await refresh(); nav("/"); }}>Sign out everywhere</button>
           <button className="btn ghost" onClick={async () => { await api.post("/auth/logout"); await refresh(); nav("/"); }}>Sign out</button></div>
@@ -171,5 +178,27 @@ export function Settings() {
         <button className="btn danger" disabled={del.confirm !== "DELETE"}>Delete my account</button>
       </form>
     </>
+  );
+}
+
+function AiSettings() {
+  const { me, refresh } = useSession();
+  const on = me?.user.preferences?.aiEnabled === true;
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const toggle = async () => {
+    if (on && !confirm("Turn off the AI coach? This also deletes your coach conversation and AI notes.")) return;
+    setBusy(true); setErr(null);
+    try { await api.post("/ai/consent", { enabled: !on }); await refresh(); } catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  return (
+    <div className="panel" id="ai"><h2>AI coach</h2>
+      <p className="small">{on
+        ? "On. Your coach can read your habits, streaks, goals and what you write to it — never your journal."
+        : "Off. Turn it on to chat with your coach and get AI notes and weekly reviews."}</p>
+      <ErrorBox error={err} />
+      <div className="row"><button className={on ? "btn ghost" : "btn"} disabled={busy} onClick={toggle}>{on ? "Turn off AI coach" : "Turn on AI coach"}</button>
+        {on && <Link className="btn secondary" to="/coach">Open coach</Link>}</div>
+    </div>
   );
 }

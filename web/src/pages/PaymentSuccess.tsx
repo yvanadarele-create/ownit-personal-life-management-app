@@ -140,11 +140,11 @@ function Success({ r, heading }: { r: VerifyResult; heading: React.RefObject<HTM
       </dl>
       <p className="pay-message">
         {annual
-          ? "You're all set for a full year of personalization. Thank you for choosing the annual plan!"
-          : "Your Extra Colour Themes subscription is now active. Enjoy more ways to personalize your OWNIT experience!"}
+          ? "You're all set for a full year of OWNIT Premium. Thank you for choosing the annual plan!"
+          : "Your OWNIT Premium subscription is now active. Your AI coach, unlimited habits and full history are ready for you!"}
       </p>
       <div className="pay-actions">
-        <Link className="pay-btn primary" to="/settings#themes">Explore Colour Themes</Link>
+        <Link className="pay-btn primary" to="/coach">Meet your AI coach</Link>
         <Link className="pay-btn" to="/">Return to OWNIT</Link>
       </div>
     </section>

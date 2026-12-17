@@ -18,9 +18,12 @@ export function Privacy() {
           <li>Subscription status from our payment provider (plan, status, renewal date). Card details are handled by the payment provider and never reach our servers.</li>
           <li>Product usage events containing only an event name and time (for example "habit completed") — never the content of what you wrote.</li>
           <li>If you enable reminders: your browser's push subscription address.</li>
+          <li>If you turn on the AI coach: your conversation with the coach and the AI notes and reviews it writes for you, encrypted at rest.</li>
         </ul>
+        <h2>The AI coach</h2>
+        <p>The AI coach is off until you turn it on. When it's on, OWNIT sends Anthropic (the maker of the Claude AI model) what the coach needs to answer you: your name, the goals you wrote down, your habits, schedules, streaks and completion numbers, your goals, and the messages you write to the coach. <strong>Your journal entries and weekly reflections are never sent.</strong> Turning the coach off in Settings deletes your coach conversation and AI notes from OWNIT.</p>
         <h2>Who can see it</h2>
-        <p>Only you. There is no social feed or public profile. Our internal dashboard shows aggregate counts only and cannot display journal content, habit names or goals.</p>
+        <p>Only you (and, if you turn on the AI coach, the AI processing described below). There is no social feed or public profile. Our internal dashboard shows aggregate counts only and cannot display journal content, habit names or goals.</p>
         <h2>No ads, no data sales</h2>
         <p>OWNIT doesn't show advertising and doesn't sell or share your personal data for marketing.</p>
         <h2>Your controls</h2>

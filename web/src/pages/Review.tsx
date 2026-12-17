@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, pct, fmtDate, mondayOf, addDays } from "../lib/api";
 import { useSession } from "../lib/session";
 import { ErrorBox, Meter, useLoad } from "../components/Ui";
+import { AiWeeklyReview } from "./Coach";
 
 export function Review() {
   const { me } = useSession();
@@ -42,6 +43,7 @@ export function Review() {
           {data.categories.length > 0 && <div className="panel"><h2>Life areas</h2>{data.categories.map((c: any) => (
             <div key={c.name} style={{ marginBottom: 10 }}><div className="spread small"><span>{c.name}</span><strong>{pct(c.rate)}</strong></div><Meter value={c.rate} label={c.name} /></div>))}</div>}
           {data.detail?.bestDay && <p className="muted">Your strongest day was {fmtDate(data.detail.bestDay.date, { weekday: "long" })} ({data.detail.bestDay.done}/{data.detail.bestDay.scheduled}).</p>}
+          <AiWeeklyReview week={week} />
           <div className="panel"><h2>Next week</h2><ul>{data.suggestions.map((s: string, i: number) => <li key={i}>{s}</li>)}</ul></div>
           <div className="panel"><h2>Your reflection</h2>
             <p className="small muted">Private and encrypted. Only you can read this.</p>
@@ -51,7 +53,7 @@ export function Review() {
             <div className="field"><label htmlFor="fo">What will you focus on next week?</label><textarea id="fo" className="input" maxLength={1000} value={f.focus} onChange={(e) => setF({ ...f, focus: e.target.value })} /></div>
             <div className="row"><button className="btn" onClick={save}>Save reflection</button>{saved && <span className="trend-up" role="status">Saved</span>}</div>
           </div>
-          {data.plan !== "premium" && <p className="small muted">Premium reviews add week-over-week comparison, your strongest day and streak summaries. <Link to="/settings/billing">See Premium</Link></p>}
+          {data.plan !== "premium" && <p className="small muted">Premium reviews add an AI-written review, week-over-week comparison, your strongest day and streak summaries. <Link to="/settings/billing">See Premium</Link></p>}
         </>
       )}
     </>

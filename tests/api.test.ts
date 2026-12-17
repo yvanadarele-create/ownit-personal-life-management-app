@@ -4,6 +4,7 @@ import { app, resetDb, signup, makePremium, userId, type Client } from "./helper
 import { pool } from "../server/db/pool.js";
 import { addDays, todayIn, weekStart } from "../server/lib/dates.js";
 import { entitlementFrom } from "../server/lib/entitlements.js";
+import { pricing } from "../server/pricing.js";
 
 let alice: Client, bob: Client;
 const today = () => todayIn("UTC");
@@ -112,25 +113,27 @@ describe("habits", () => {
   });
 
   it("edits, pauses and resumes a habit; paused habits leave today's plan", async () => {
-    const r = await alice.post("/api/habits", { name: "Meditate", schedule: { scheduleType: "daily" } });
+    const editor = await signup("editor@example.com");
+    const r = await editor.post("/api/habits", { name: "Meditate", schedule: { scheduleType: "daily" } });
     const id = r.body.id;
-    const e = await alice.patch(`/api/habits/${id}`, { name: "Meditate 10 min", schedule: { scheduleType: "days", daysOfWeek: [1, 2, 3, 4, 5, 6, 7] }, description: "Quiet" });
+    const e = await editor.patch(`/api/habits/${id}`, { name: "Meditate 10 min", schedule: { scheduleType: "days", daysOfWeek: [1, 2, 3, 4, 5, 6, 7] }, description: "Quiet" });
     expect(e.body).toMatchObject({ name: "Meditate 10 min", schedule_type: "days", description: "Quiet" });
-    await alice.post(`/api/habits/${id}/pause`);
-    let d = await alice.get("/api/dashboard");
+    await editor.post(`/api/habits/${id}/pause`);
+    let d = await editor.get("/api/dashboard");
     expect(d.body.items.some((i: any) => i.habitId === id)).toBe(false);
-    expect((await alice.put(`/api/habits/${id}/logs/${today()}`, { status: "done" })).status).toBe(400);
-    await alice.post(`/api/habits/${id}/resume`);
-    d = await alice.get("/api/dashboard");
+    expect((await editor.put(`/api/habits/${id}/logs/${today()}`, { status: "done" })).status).toBe(400);
+    await editor.post(`/api/habits/${id}/resume`);
+    d = await editor.get("/api/dashboard");
     expect(d.body.items.some((i: any) => i.habitId === id)).toBe(true);
-    expect((await alice.del(`/api/habits/${id}`)).status).toBe(204);
-    expect((await alice.get(`/api/habits/${id}`)).status).toBe(404);
+    expect((await editor.del(`/api/habits/${id}`)).status).toBe(204);
+    expect((await editor.get(`/api/habits/${id}`)).status).toBe(404);
   });
 
   it("returns completion history", async () => {
+    // Free accounts see their recent window; Premium sees everything.
     const h = await alice.get(`/api/habits/${habitId}/history?days=30`);
     expect(h.status).toBe(200);
-    expect(h.body.days).toHaveLength(30);
+    expect(h.body.days).toHaveLength(pricing.free.historyDays);
     expect(h.body.days.at(-1)).toMatchObject({ date: today(), status: "done" });
   });
 });
@@ -178,9 +181,9 @@ describe("journal privacy", () => {
 });
 
 describe("free plan limits & entitlements", () => {
-  it("blocks the 8th active habit on the free plan, but not pausing/deleting", async () => {
+  it("blocks active habits beyond the free limit, but not pausing/deleting", async () => {
     const c = await signup("limits@example.com");
-    for (let i = 0; i < 7; i++) expect((await c.post("/api/habits", { name: `H${i}`, schedule: { scheduleType: "daily" } })).status).toBe(201);
+    for (let i = 0; i < pricing.free.maxActiveHabits; i++) expect((await c.post("/api/habits", { name: `H${i}`, schedule: { scheduleType: "daily" } })).status).toBe(201);
     const over = await c.post("/api/habits", { name: "H8", schedule: { scheduleType: "daily" } });
     expect(over.status).toBe(402);
     expect(over.body.code).toBe("habit_limit");
@@ -245,18 +248,19 @@ describe("progress, reviews, goals", () => {
     expect((await alice.get(`/api/reviews/${addDays(ws, 1)}`)).status).toBe(400); // not a Monday
   });
   it("links habits to goals and reports their contribution", async () => {
-    const hs = (await alice.get("/api/habits")).body.habits.map((h: any) => h.id);
-    const g = await alice.post("/api/goals", { title: "Improve fitness", habitIds: hs.slice(0, 2) });
+    const planner = await signup("planner@example.com");
+    for (const name of ["Run", "Stretch"]) await planner.post("/api/habits", { name, schedule: { scheduleType: "daily" } });
+    const hs = (await planner.get("/api/habits")).body.habits.map((h: any) => h.id);
+    const g = await planner.post("/api/goals", { title: "Improve fitness", habitIds: hs.slice(0, 2) });
     expect(g.status).toBe(201);
-    const list = await alice.get("/api/goals");
+    const list = await planner.get("/api/goals");
     const goal = list.body.find((x: any) => x.id === g.body.id);
     expect(goal.habits).toHaveLength(2);
   });
-  it("free plan allows 2 active goals", async () => {
+  it("free plan allows a limited number of active goals", async () => {
     const c = await signup("goals@example.com");
-    expect((await c.post("/api/goals", { title: "1" })).status).toBe(201);
-    expect((await c.post("/api/goals", { title: "2" })).status).toBe(201);
-    expect((await c.post("/api/goals", { title: "3" })).status).toBe(402);
+    for (let i = 0; i < pricing.free.maxActiveGoals; i++) expect((await c.post("/api/goals", { title: `G${i}` })).status).toBe(201);
+    expect((await c.post("/api/goals", { title: "one more" })).status).toBe(402);
   });
 });
 
