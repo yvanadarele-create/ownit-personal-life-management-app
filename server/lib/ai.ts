@@ -46,7 +46,7 @@ function textOf(msg: Anthropic.Beta.BetaMessage): string {
 
 function aiError(err: unknown): never {
   if (err instanceof HttpError) throw err;
-  if (err instanceof Anthropic.APIError) log.warn({ status: err.status }, "claude api error");
+  if (err instanceof Anthropic.APIError) log.warn({ status: err.status, type: (err.error as any)?.error?.type, detail: (err.error as any)?.error?.message?.slice(0, 300) }, "claude api error");
   else log.warn({ err: String(err) }, "claude call failed");
   throw new HttpError(503, "Your AI coach is taking a break. Please try again in a minute.", "ai_unavailable");
 }
