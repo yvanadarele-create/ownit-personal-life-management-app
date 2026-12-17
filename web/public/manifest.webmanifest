@@ -1,0 +1,2 @@
+{ "name": "OWNIT", "short_name": "OWNIT", "description": "Own your habits. Own your life.", "start_url": "/", "display": "standalone",
+  "background_color": "#FBF8F1", "theme_color": "#4B2386", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }] }
