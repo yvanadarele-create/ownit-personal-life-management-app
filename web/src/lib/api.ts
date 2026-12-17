@@ -3,15 +3,22 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
-  const res = await fetch(`/api${url}`, {
-    method,
-    credentials: "same-origin",
-    headers: { "X-Requested-With": "ownit", ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`/api${url}`, {
+      method,
+      credentials: "same-origin",
+      headers: { "X-Requested-With": "ownit", ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, "Can't reach OWNIT. Check your internet connection and try again.", "network");
+  }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data.error ?? "Something went wrong. Check your connection and try again.", data.code);
+  if (!res.ok) throw new ApiError(res.status, data.error ?? (res.status >= 500
+    ? "OWNIT's server is having a problem right now. This isn't on your side; please try again later."
+    : "Something went wrong. Please try again."), data.code);
   return data as T;
 }
 
