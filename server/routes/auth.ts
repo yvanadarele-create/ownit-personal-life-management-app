@@ -47,6 +47,9 @@ authRouter.post("/login", authLimiter, async (req, res) => {
   const { rows } = await pool.query(`SELECT id, password_hash FROM users WHERE lower(email)=$1`, [body.email]);
   const ok = rows[0] ? await verifyPassword(rows[0].password_hash, body.password) : (await burnPasswordCheck(body.password), false);
   if (!ok) throw new HttpError(401, "Email or password is incorrect.", "invalid_credentials");
+  // Accounts listed in ADMIN_EMAILS become admins on sign-in too, not only at sign-up.
+  if (config.adminEmails.includes(body.email))
+    await pool.query(`UPDATE users SET role='admin' WHERE id=$1 AND role<>'admin'`, [rows[0].id]);
   await createSession(res, rows[0].id);
   track(rows[0].id, "login");
   res.json({ ok: true });
